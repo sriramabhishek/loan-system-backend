@@ -10,6 +10,7 @@ public class UserRequest {
 
     private String name;
     private String email;
+    private String password;
     private Role role;        // 🔥 ENUM
 
     // optional (only for officer/admin)

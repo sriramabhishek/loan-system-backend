@@ -25,4 +25,5 @@ public class PaymentResponse {
     private String message;
     private LocalDateTime paymentDate;
     private Double excessAmount;
+    private Integer emiMonth;
 }

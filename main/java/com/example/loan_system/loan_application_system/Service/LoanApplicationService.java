@@ -2,6 +2,7 @@ package com.example.loan_system.loan_application_system.Service;
 
 import com.example.loan_system.loan_application_system.Dto.*;
 import com.example.loan_system.loan_application_system.Entity.*;
+import com.example.loan_system.loan_application_system.Enum.EmiStatus;
 import com.example.loan_system.loan_application_system.Enum.LoanEligibilityStatus;
 import com.example.loan_system.loan_application_system.Enum.LoanStatus;
 import com.example.loan_system.loan_application_system.Enum.Role;
@@ -9,8 +10,10 @@ import com.example.loan_system.loan_application_system.Repository.*;
 import com.example.loan_system.loan_application_system.Response.LoanResponse;
 import com.example.loan_system.loan_application_system.Score.LoanScoreResult;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -27,6 +30,8 @@ public class LoanApplicationService {
     private final LoanProductRepository productRepo;
     private final LoanPaymentRepository paymentRepo;
     private final AdminRepository adminRepo;
+    @Autowired
+    private LoanEmiScheduleRepository emiRepo;
 
     public LoanResponse applyLoan(LoanApplicationRequest dto) {
 
@@ -371,6 +376,13 @@ public class LoanApplicationService {
         double emi = loan.getEmiAmount();
         double paid = request.getAmount();
 
+        LoanEmiSchedule emiSchedule = emiRepo
+                .findByLoanId(loan.getId())
+                .stream()
+                .filter(e -> e.getEmiMonth().equals(request.getEmiMonth()))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("EMI month not found"));
+
         // 🔹 Previous EMI due tracking
         double previousDue = paymentRepo.findByLoanId(loan.getId()).stream()
                 .mapToDouble(LoanPayment::getRemainingDue)
@@ -401,6 +413,28 @@ public class LoanApplicationService {
         // 🔥 TRACK TOTAL PAID
         double totalPaid = loan.getTotalPaidAmount() + paid;
         loan.setTotalPaidAmount(totalPaid);
+
+        double emiRemaining = emiSchedule.getRemainingAmount() - paid;
+
+        if (emiRemaining < 0) {
+            throw new RuntimeException("Payment exceeds EMI amount");
+        }
+
+        emiSchedule.setPaidAmount(
+                emiSchedule.getPaidAmount() + paid
+        );
+
+        emiSchedule.setRemainingAmount(emiRemaining);
+
+        emiSchedule.setPaymentDate(LocalDate.now());
+
+        if (emiRemaining == 0) {
+            emiSchedule.setStatus(EmiStatus.PAID);
+        } else {
+            emiSchedule.setStatus(EmiStatus.PARTIAL);
+        }
+
+        emiRepo.save(emiSchedule);
 
         // 🔹 Save payment record
         LoanPayment payment = LoanPayment.builder()
@@ -475,6 +509,29 @@ public class LoanApplicationService {
 
         // 🔥 Set status
         loan.setStatus(LoanStatus.DISBURSED);
+
+        LocalDate startDate = LocalDate.now();
+
+        for (int i = 1; i <= loan.getTenureMonths(); i++) {
+
+            LoanEmiSchedule emi = new LoanEmiSchedule();
+
+            emi.setEmiMonth(i);
+
+            emi.setDueDate(startDate.plusMonths(i));
+
+            emi.setEmiAmount(loan.getEmiAmount());
+
+            emi.setPaidAmount(0.0);
+
+            emi.setRemainingAmount(loan.getEmiAmount());
+
+            emi.setStatus(EmiStatus.PENDING);
+
+            emi.setLoan(loan);
+
+            emiRepo.save(emi);
+        }
 
         loanRepo.save(loan);
 
@@ -567,5 +624,19 @@ public class LoanApplicationService {
     public List<LoanPayment> getPayments(Long loanId) {
 
         return paymentRepo.findByLoanId(loanId);
+    }
+
+    public List<EmiScheduleResponse> getEmiSchedule(Long loanId) {
+
+        List<LoanEmiSchedule> emis = emiRepo.findByLoanId(loanId);
+
+        return emis.stream()
+                .map(emi -> EmiScheduleResponse.builder()
+                        .emiNumber(emi.getEmiMonth())
+                        .dueDate(emi.getDueDate())
+                        .emiAmount(emi.getEmiAmount())
+                        .status(emi.getStatus().name())
+                        .build())
+                .toList();
     }
 }

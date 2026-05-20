@@ -21,4 +21,22 @@ public class AuthController {
     public ResponseEntity<?> registerOfficer(@RequestBody UserRequest request) {
         return ResponseEntity.ok(userService.createOfficer(request));
     }
+
+    @PostMapping("/register")
+    public ResponseEntity<?> registerUser(
+            @RequestBody UserRequest request
+    ) {
+        return ResponseEntity.ok(
+                userService.createUser(request)
+        );
+    }
+
+    @PostMapping("/register-admin")
+    public ResponseEntity<?> registerAdmin(
+            @RequestBody UserRequest request
+    ) {
+        return ResponseEntity.ok(
+                userService.createUser(request)
+        );
+    }
 }

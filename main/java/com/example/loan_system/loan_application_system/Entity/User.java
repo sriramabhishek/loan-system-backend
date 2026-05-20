@@ -21,6 +21,9 @@ public class User {
     private String name;
     private String email;
 
+    @Column(nullable = false)
+    private String password;
+
     private String mobile;
     @Enumerated(EnumType.STRING)
     private Role role;

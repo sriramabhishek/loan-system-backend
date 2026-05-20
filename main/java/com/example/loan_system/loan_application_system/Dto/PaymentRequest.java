@@ -9,4 +9,5 @@ public class PaymentRequest {
 
     private Long loanId;
     private Double amount;
+    private Integer emiMonth;
 }
